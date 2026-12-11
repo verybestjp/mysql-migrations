@@ -83,7 +83,7 @@ function up_migrations(container, max_count, path, cb) {
             throw new Error('Invalid file ' + file);
           }
           if (is_future_timestamp(timestamp, now)) {
-            // ファイル名の日時が未来のものは、その日時を過ぎてから実行する
+            // ファイル名の日時が未来のものは、その日時になったら（その時刻ちょうども含む）実行する
             if (process.env.VERBOSE) {
               console.log(`### skip future file: ${file}`);
             }
