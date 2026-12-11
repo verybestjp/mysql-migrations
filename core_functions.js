@@ -31,12 +31,41 @@ function add_migration(argv, path, cb) {
   });
 }
 
+/**
+ * 日時をファイル名と同じ YYYYMMDDHHmmss 形式（ローカルタイム）の数値にする
+ */
+function to_file_timestamp(date) {
+  var pad = function (num) {
+    return String(num).padStart(2, '0');
+  };
+  return Number(
+    String(date.getFullYear()) +
+    pad(date.getMonth() + 1) +
+    pad(date.getDate()) +
+    pad(date.getHours()) +
+    pad(date.getMinutes()) +
+    pad(date.getSeconds())
+  );
+}
+
+/**
+ * ファイル名の日時が現在時刻より未来かどうか
+ * 13桁はエポックミリ秒、14桁は YYYYMMDDHHmmss（ローカルタイム）として比較する
+ */
+function is_future_timestamp(timestamp, now) {
+  if (timestamp.toString().length === 13) {
+    return timestamp > now.getTime();
+  }
+  return timestamp > to_file_timestamp(now);
+}
+
 function up_migrations(container, max_count, path, cb) {
   queryFunctions.run_query(container, "SELECT timestamp FROM " + table + " ORDER BY timestamp ASC", function (error, results) {
     if (error) {
       return cb(error);
     }
     var file_paths = [];
+    var now = new Date();
     fileFunctions.readFolder(path, (files) => {
       for (file of files) {
         if (String(file).startsWith('.')) {
@@ -52,6 +81,13 @@ function up_migrations(container, max_count, path, cb) {
           }
           if (timestamp.toString().length !== 13 && timestamp.toString().length !== 14) {
             throw new Error('Invalid file ' + file);
+          }
+          if (is_future_timestamp(timestamp, now)) {
+            // ファイル名の日時が未来のものは、その日時を過ぎてから実行する
+            if (process.env.VERBOSE) {
+              console.log(`### skip future file: ${file}`);
+            }
+            continue;
           }
           const ret = results.find(obj => Number(obj.timestamp) === timestamp);
           if (!ret) {
